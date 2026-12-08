@@ -1,6 +1,6 @@
 {
   "framework": "express",
-  "installCommand": "npm ci --include=dev --prefix frontend && npm ci --omit=dev --prefix backend",
+  "installCommand": "npm ci --omit=dev && npm ci --include=dev --prefix frontend && npm ci --omit=dev --prefix backend",
   "buildCommand": "VITE_API_URL=/api npm run build --prefix frontend -- --outDir ../public && node scripts/prepare-vercel-db.js",
   "rewrites": [
     { "source": "/", "destination": "/index.html" },
