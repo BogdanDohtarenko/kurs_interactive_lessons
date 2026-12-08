@@ -1,7 +1,4 @@
 {
-  "dependencies": {
-    "express": "^4.19.2"
-  },
   "devDependencies": {
     "autoprefixer": "^10.6.1",
     "postcss": "^8.5.28",

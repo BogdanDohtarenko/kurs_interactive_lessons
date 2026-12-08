@@ -1,9 +1,10 @@
 {
-  "framework": "express",
-  "installCommand": "npm ci --omit=dev && npm ci --include=dev --prefix frontend && npm ci --omit=dev --prefix backend",
-  "buildCommand": "VITE_API_URL=/api npm run build --prefix frontend -- --outDir ../public && node scripts/prepare-vercel-db.js",
+  "framework": "vite",
+  "installCommand": "npm ci --include=dev --prefix frontend && npm ci --omit=dev --prefix backend",
+  "buildCommand": "VITE_API_URL=/api npm run build --prefix frontend && node scripts/prepare-vercel-db.js",
+  "outputDirectory": "frontend/dist",
   "rewrites": [
-    { "source": "/", "destination": "/index.html" },
+    { "source": "/api/:path+", "destination": "/api/dispatch?__edu_path=:path+" },
     { "source": "/(login|register|dashboard|progress|course/.*|lesson/.*|admin|admin/.*)", "destination": "/index.html" }
   ]
 }
