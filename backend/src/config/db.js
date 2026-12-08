@@ -13,8 +13,9 @@ const options = {
     }
 };
 
-const sequelize = process.env.DATABASE_URL
-  ? new Sequelize(process.env.DATABASE_URL, options)
+const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+const sequelize = databaseUrl
+  ? new Sequelize(databaseUrl, options)
   : new Sequelize(process.env.DB_NAME, process.env.DB_USER, process.env.DB_PASSWORD, {
       ...options,
       host: process.env.DB_HOST,
