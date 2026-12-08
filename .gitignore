@@ -10,3 +10,5 @@ playwright-report/
 test-results/
 docs/newman-results.json
 docs/screenshots/
+/public/
+.vercel/
