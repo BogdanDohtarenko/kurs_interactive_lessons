@@ -7,11 +7,12 @@ export default function AdminPage() {
   const { user } = useAuth();
   const [courses, setCourses] = useState([]);
   const [form, setForm] = useState({ title: '', description: '' });
+  const [editing, setEditing] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const loadCourses = () => {
-    coursesService.getAll().then(setCourses).catch(console.error);
+    coursesService.getMine().then(setCourses).catch(err => setError(err.response?.data?.message || 'Ошибка загрузки курсов'));
   };
 
   useEffect(() => { loadCourses(); }, []);
@@ -21,7 +22,8 @@ export default function AdminPage() {
     setError('');
     setLoading(true);
     try {
-      await coursesService.create(form);
+      if (editing) await coursesService.update(editing, form); else await coursesService.create(form);
+      setEditing(null);
       setForm({ title: '', description: '' });
       loadCourses();
     } catch (err) {
@@ -41,12 +43,19 @@ export default function AdminPage() {
     }
   };
 
+  const update = async (id, data) => {
+    try { await coursesService.update(id, data); loadCourses(); }
+    catch (err) { setError(err.response?.data?.message || 'Ошибка обновления'); }
+  };
+  const edit = course => {
+    setForm({title:course.title, description:course.description || ''}); setEditing(course.id);
+  };
   return (
     <div className="max-w-4xl mx-auto">
-      <h1 className="text-2xl font-bold mb-6">Админ-панель</h1>
+      <h1 className="text-2xl font-bold mb-6">{user?.role === 'admin' ? 'Админ-панель' : 'Мои курсы'}</h1>
 
       <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 mb-8">
-        <h2 className="text-lg font-semibold mb-4">Создать новый курс</h2>
+        <h2 className="text-lg font-semibold mb-4">{editing ? 'Редактировать курс' : 'Создать новый курс'}</h2>
         <form onSubmit={handleCreate} className="space-y-4">
           {error && <div className="p-3 bg-red-50 text-red-600 text-sm rounded-lg">{error}</div>}
           <div>
@@ -71,8 +80,9 @@ export default function AdminPage() {
             type="submit" disabled={loading}
             className="px-6 py-2.5 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50"
           >
-            {loading ? 'Создание...' : 'Создать курс'}
+            {loading ? 'Сохранение...' : editing ? 'Сохранить курс' : 'Создать курс'}
           </button>
+          {editing && <button type="button" className="ml-3 text-indigo-600" onClick={() => {setEditing(null);setForm({title:'',description:''});}}>Отмена</button>}
         </form>
       </div>
 
@@ -82,7 +92,7 @@ export default function AdminPage() {
           <p className="text-gray-500">Курсов пока нет.</p>
         ) : (
           courses.map((course) => (
-            <div key={course.id} className="flex items-center justify-between bg-white p-4 rounded-xl border border-gray-200">
+            <div key={course.id} className="flex flex-col sm:flex-row gap-3 sm:items-center justify-between bg-white p-4 rounded-xl border border-gray-200">
               <div>
                 <h3 className="font-semibold text-gray-900">{course.title}</h3>
                 <p className="text-sm text-gray-500">{course.description}</p>
@@ -90,14 +100,16 @@ export default function AdminPage() {
                   Автор: {course.author?.username || '—'} | Опубликован: {course.isPublished ? 'да' : 'нет'}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => edit(course)} className="px-3 py-1.5 text-sm bg-gray-100 rounded-lg">Редактировать</button>
+                <button onClick={() => update(course.id,{isPublished:!course.isPublished})} className="px-3 py-1.5 text-sm bg-green-50 text-green-700 rounded-lg">{course.isPublished ? 'Снять с публикации' : 'Опубликовать'}</button>
                 <Link
                   to={`/admin/course/${course.id}`}
                   className="px-3 py-1.5 text-sm bg-indigo-50 text-indigo-700 rounded-lg hover:bg-indigo-100"
                 >
                   Уроки
                 </Link>
-                {user?.role === 'admin' && (
+                {(user?.role === 'admin' || course.authorId === user?.id) && (
                   <button
                     onClick={() => handleDelete(course.id)}
                     className="px-3 py-1.5 text-sm bg-red-50 text-red-700 rounded-lg hover:bg-red-100"

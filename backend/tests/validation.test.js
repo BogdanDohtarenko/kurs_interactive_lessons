@@ -1,0 +1,16 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const {text,integer,url,questions,grade,publicTest,uuid,boolean}=require('../src/services/validation');
+const t={questions:[{question:'Q1',options:['a','b'],correctAnswer:0},{question:'Q2',options:['a','b'],correctAnswer:1},{question:'Q3',options:['a','b'],correctAnswer:0}],passingScore:70};
+const bad=fn=>assert.throws(fn,{status:400});
+test('valid input normalized',()=>assert.equal(text(' abc ','Название'),'abc'));
+test('blank title and wrong type',()=>{bad(()=>text(' ','Название'));bad(()=>text(3,'Название'));});
+test('integer bounds',()=>{assert.equal(integer(0,'Балл',0,10),0);bad(()=>integer(11,'Балл',0,10));bad(()=>integer(1.5,'Балл',0,10));});
+test('boolean type',()=>bad(()=>boolean('false','Флаг')));
+test('URL scheme',()=>{assert.equal(url('https://example.test/a'),'https://example.test/a');bad(()=>url('javascript:alert(1)'));bad(()=>url(['https://example.test']));});
+test('invalid identifier',()=>bad(()=>uuid('bad')));
+test('empty or invalid test',()=>{bad(()=>questions([]));bad(()=>questions([{question:'q',options:['a','b'],correctAnswer:4}]));});
+test('100 percent',()=>assert.deepEqual(grade(t,[0,1,0]),{score:100,passed:true,correctCount:3,total:3}));
+test('67 percent below threshold',()=>assert.equal(grade(t,[0,1,1]).passed,false));
+test('incomplete or invalid answers',()=>{bad(()=>grade(t,[0]));bad(()=>grade(t,[0,1,5]));});
+test('public response excludes answer key',()=>{assert.equal(publicTest(t).questions[0].correctAnswer,undefined);assert.equal(t.questions[0].correctAnswer,0);});
+test('video URLs restricted to supported embeds',()=>{const {videoUrl}=require('../src/services/validation');assert.equal(videoUrl('https://www.youtube.com/embed/demo'),'https://www.youtube.com/embed/demo');bad(()=>videoUrl('https://example.test/clip.mp3'));bad(()=>videoUrl('http://www.youtube.com/embed/demo'));});

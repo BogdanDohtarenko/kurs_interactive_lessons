@@ -1,16 +1,11 @@
-const express = require('express');
-const router = express.Router();
-const {
-  getTestByLesson,
-  createTest,
-  updateTest,
-  deleteTest
-} = require('../controllers/testController');
-const { protect } = require('../middlewares/authMiddleware');
-
-router.get('/lesson/:lessonId', getTestByLesson);
-router.post('/', protect, createTest);
-router.put('/:id', protect, updateTest);
-router.delete('/:id', protect, deleteTest);
-
+const router = require('express').Router();
+const {protect, optionalAuth, authorize} = require('../middlewares/authMiddleware');
+const wrap = require('../middlewares/asyncRoute');
+const c = require('../controllers/testController');
+const manage = [protect, authorize('teacher','admin')];
+router.get('/lesson/:lessonId', optionalAuth, wrap(c.getTestByLesson));
+router.post('/:id/submit', protect, wrap(c.submitTest));
+router.post('/', ...manage, wrap(c.createTest));
+router.put('/:id', ...manage, wrap(c.updateTest));
+router.delete('/:id', ...manage, wrap(c.deleteTest));
 module.exports = router;

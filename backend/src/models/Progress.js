@@ -13,6 +13,8 @@ const Progress = sequelize.define('Progress', {
     type: DataTypes.BOOLEAN,
     defaultValue: false,
   },
+  testResult: { type: DataTypes.JSONB, allowNull: true },
+  taskResults: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
   score: {
     type: DataTypes.INTEGER,
     defaultValue: 0, // Оценка за тесты/задания в этом уроке

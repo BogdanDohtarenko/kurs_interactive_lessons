@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { coursesService, lessonsService } from '../services/api';
 
 export default function AdminCoursePage() {
   const { id } = useParams();
+  const {user}=useAuth();
+  const [loaded,setLoaded]=useState(false);
   const [course, setCourse] = useState(null);
   const [lessons, setLessons] = useState([]);
   const [form, setForm] = useState({ title: '', content: '', order: 1, videoUrl: '' });
@@ -22,7 +25,7 @@ export default function AdminCoursePage() {
         return [];
       }),
     ]);
-    setCourse(c);
+    setCourse(c); setLoaded(true);
     setLessons(Array.isArray(l) ? l.sort((a, b) => a.order - b.order) : []);
         }  catch (err) {
             console.error('loadData error:', err);
@@ -56,6 +59,8 @@ export default function AdminCoursePage() {
     }
   };
 
+  if (!loaded) return <p>Загрузка...</p>;
+  if (!course || (user?.role!=='admin' && course.authorId!==user?.id)) return <p role="alert">Курс не найден или нет доступа.</p>;
   return (
     <div className="max-w-4xl mx-auto">
       <Link to="/admin" className="text-sm text-indigo-600 hover:text-indigo-800 mb-4 inline-block">

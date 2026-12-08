@@ -1,10 +1,10 @@
-const express = require('express');
-const router = express.Router();
-const { updateProgress, getCourseProgress } = require('../controllers/progressController');
-const { protect } = require('../middlewares/authMiddleware');
-
-// Все маршруты прогресса требуют авторизации (только для залогиненных студентов)
-router.post('/:lessonId', protect, updateProgress);
-router.get('/course/:courseId', protect, getCourseProgress);
-
+const router = require('express').Router();
+const {protect, optionalAuth, authorize} = require('../middlewares/authMiddleware');
+const wrap = require('../middlewares/asyncRoute');
+const c = require('../controllers/progressController');
+const manage = [protect, authorize('teacher','admin')];
+router.get('/', protect, wrap(c.getAllProgress));
+router.delete('/', protect, wrap(c.resetProgress));
+router.post('/:lessonId', protect, wrap(c.updateProgress));
+router.get('/course/:courseId', protect, wrap(c.getCourseProgress));
 module.exports = router;

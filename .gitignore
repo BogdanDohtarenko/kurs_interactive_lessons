@@ -4,3 +4,9 @@ dist/
 build/
 .DS_Store
 setup.ps1
+.env.*
+!.env.example
+playwright-report/
+test-results/
+docs/newman-results.json
+docs/screenshots/

@@ -1,94 +1,13 @@
-const Progress = require('../models/Progress');
-const Lesson = require('../models/Lesson');
-const Course = require('../models/Course');
-
-// @desc    Обновить или создать прогресс по уроку
-// @route   POST /api/progress/:lessonId
-// @access  Private
-const updateProgress = async (req, res, next) => {
-  try {
-    const { lessonId } = req.params;
-    const { isCompleted, score } = req.body;
-    const userId = req.user.id;
-
-    // Проверяем, существует ли урок
-    const lesson = await Lesson.findByPk(lessonId);
-    if (!lesson) {
-      res.status(404);
-      throw new Error('Урок не найден');
-    }
-
-    // Ищем существующую запись прогресса
-    let progress = await Progress.findOne({
-      where: { userId, lessonId }
-    });
-
-    if (progress) {
-      // Обновляем, если запись уже есть
-      if (isCompleted !== undefined) progress.isCompleted = isCompleted;
-      if (score !== undefined) progress.score = score;
-      await progress.save();
-    } else {
-      // Создаем новую, если студент открыл урок впервые
-      progress = await Progress.create({
-        userId,
-        lessonId,
-        isCompleted: isCompleted || false,
-        score: score || 0
-      });
-    }
-
-    res.json(progress);
-  } catch (error) {
-    next(error); // Отправляем ошибку в глобальный errorHandler
-  }
-};
-
-// @desc    Получить прогресс студента по конкретному курсу
-// @route   GET /api/progress/course/:courseId
-// @access  Private
-const getCourseProgress = async (req, res, next) => {
-  try {
-    const { courseId } = req.params;
-    const userId = req.user.id;
-
-    // Получаем все уроки курса
-    const lessons = await Lesson.findAll({
-      where: { courseId },
-      attributes: ['id']
-    });
-
-    if (!lessons.length) {
-      return res.json({ totalLessons: 0, completedLessons: 0, percentage: 0 });
-    }
-
-    const lessonIds = lessons.map(lesson => lesson.id);
-
-    // Получаем прогресс пользователя по этим урокам
-    const userProgress = await Progress.findAll({
-      where: {
-        userId,
-        lessonId: lessonIds,
-        isCompleted: true
-      }
-    });
-
-    const totalLessons = lessons.length;
-    const completedLessons = userProgress.length;
-    const percentage = Math.round((completedLessons / totalLessons) * 100);
-
-    res.json({
-      totalLessons,
-      completedLessons,
-      percentage,
-      progressDetails: userProgress
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-module.exports = {
-  updateProgress,
-  getCourseProgress
-};
+const Progress=require('../models/Progress');
+const Lesson=require('../models/Lesson');
+const Course=require('../models/Course');
+const Test=require('../models/Test');
+const Task=require('../models/Task');
+const {lessonById,courseById}=require('../services/access');
+const {boolean}=require('../services/validation');
+const {save}=require('../services/progressStore');
+const updateProgress=async(req,res)=>{const l=await lessonById(req.params.lessonId,req.user);const isCompleted=boolean(req.body.isCompleted,'Статус урока');res.json(await save(req.user.id,l.id,()=>({isCompleted})));};
+const getCourseProgress=async(req,res)=>{const c=await courseById(req.params.courseId,req.user);const lessons=await Lesson.findAll({where:{courseId:c.id},attributes:['id']});const rows=await Progress.findAll({where:{userId:req.user.id,lessonId:lessons.map(l=>l.id)}});const completedLessons=rows.filter(p=>p.isCompleted).length;res.json({totalLessons:lessons.length,completedLessons,percentage:lessons.length?Math.round(completedLessons/lessons.length*100):0,progressDetails:rows});};
+const getAllProgress=async(req,res)=>{const courses=await Course.findAll({where:{isPublished:true},attributes:['id','title']});const lessons=await Lesson.findAll({where:{courseId:courses.map(c=>c.id)},attributes:['id','courseId','title']});const rows=await Progress.findAll({where:{userId:req.user.id,lessonId:lessons.map(l=>l.id)}});const tests=await Test.findAll({where:{lessonId:lessons.map(l=>l.id)},attributes:['id','lessonId']});const tasks=await Task.findAll({where:{lessonId:lessons.map(l=>l.id)},attributes:['id','lessonId']});const byId=new Map(lessons.map(l=>[l.id,l]));res.json({courses:courses.map(c=>({...c.toJSON(),totalLessons:lessons.filter(l=>l.courseId===c.id).length})),rows:rows.map(p=>({...p.toJSON(),courseId:byId.get(p.lessonId).courseId,title:byId.get(p.lessonId).title,testResult:tests.some(t=>t.lessonId===p.lessonId&&t.id===p.testResult?.testId)?p.testResult:null,taskResults:Object.fromEntries(Object.entries(p.taskResults||{}).filter(([id])=>tasks.some(t=>t.id===id&&t.lessonId===p.lessonId)))}))});};
+const resetProgress=async(req,res)=>{await Progress.destroy({where:{userId:req.user.id}});res.json({message:'Прогресс сброшен'});};
+module.exports={updateProgress,getCourseProgress,getAllProgress,resetProgress};

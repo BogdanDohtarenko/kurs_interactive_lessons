@@ -1,16 +1,11 @@
-const express = require('express');
-const router = express.Router();
-const {
-  getTasksByLesson,
-  createTask,
-  updateTask,
-  deleteTask
-} = require('../controllers/taskController');
-const { protect } = require('../middlewares/authMiddleware');
-
-router.get('/lesson/:lessonId', getTasksByLesson);
-router.post('/', protect, createTask);
-router.put('/:id', protect, updateTask);
-router.delete('/:id', protect, deleteTask);
-
+const router = require('express').Router();
+const {protect, optionalAuth, authorize} = require('../middlewares/authMiddleware');
+const wrap = require('../middlewares/asyncRoute');
+const c = require('../controllers/taskController');
+const manage = [protect, authorize('teacher','admin')];
+router.get('/lesson/:lessonId', optionalAuth, wrap(c.getTasksByLesson));
+router.post('/:id/submit', protect, wrap(c.submitTask));
+router.post('/', ...manage, wrap(c.createTask));
+router.put('/:id', ...manage, wrap(c.updateTask));
+router.delete('/:id', ...manage, wrap(c.deleteTask));
 module.exports = router;

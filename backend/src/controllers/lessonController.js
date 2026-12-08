@@ -1,137 +1,17 @@
 const Lesson = require('../models/Lesson');
-const Course = require('../models/Course');
-
-// @desc    Получить все уроки конкретного курса
-// @route   GET /api/lessons/course/:courseId
-// @access  Public (или Private, если курс закрытый)
-const getLessonsByCourse = async (req, res) => {
-  try {
-    const { courseId } = req.params;
-
-    // Проверяем, существует ли курс
-    const course = await Course.findByPk(courseId);
-    if (!course) {
-      return res.status(404).json({ message: 'Курс не найден' });
-    }
-
-    const lessons = await Lesson.findAll({
-      where: { courseId },
-      order: [['order', 'ASC']] // Сортируем уроки по порядковому номеру
-    });
-
-    res.json(lessons);
-  } catch (error) {
-    res.status(500).json({ message: 'Ошибка при получении уроков', error: error.message });
-  }
+const { courseById, lessonById } = require('../services/access');
+const { text, integer, videoUrl } = require('../services/validation');
+const fields = (b,create=false) => {
+  const d={};
+  if(create || b.title!==undefined) d.title=text(b.title,'Название');
+  if(b.content!==undefined) d.content=b.content===''?'':text(b.content,'Материал',100000);
+  if(b.order!==undefined) d.order=integer(b.order,'Порядок',1,10000);
+  if(b.videoUrl!==undefined) d.videoUrl=videoUrl(b.videoUrl);
+  return d;
 };
-
-// @desc    Получить конкретный урок по ID
-// @route   GET /api/lessons/:id
-// @access  Public
-const getLessonById = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const lesson = await Lesson.findByPk(id);
-
-    if (!lesson) {
-      return res.status(404).json({ message: 'Урок не найден' });
-    }
-
-    res.json(lesson);
-  } catch (error) {
-    res.status(500).json({ message: 'Ошибка при получении урока', error: error.message });
-  }
-};
-
-// @desc    Создать новый урок
-// @route   POST /api/lessons
-// @access  Private (только автор курса или админ)
-const createLesson = async (req, res) => {
-  try {
-    const { title, content, videoUrl, order, courseId } = req.body;
-
-    const course = await Course.findByPk(courseId);
-    if (!course) {
-      return res.status(404).json({ message: 'Курс не найден' });
-    }
-
-    // Проверка прав: только автор курса или админ может добавлять уроки
-    if (course.authorId !== req.user.id && req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'У вас нет прав для добавления урока в этот курс' });
-    }
-
-    const lesson = await Lesson.create({
-      title,
-      content,
-      videoUrl,
-      order,
-      courseId
-    });
-
-    res.status(201).json(lesson);
-  } catch (error) {
-    res.status(500).json({ message: 'Ошибка при создании урока', error: error.message });
-  }
-};
-
-// @desc    Обновить урок
-// @route   PUT /api/lessons/:id
-// @access  Private (только автор курса или админ)
-const updateLesson = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { title, content, videoUrl, order } = req.body;
-
-    const lesson = await Lesson.findByPk(id, {
-      include: [{ model: Course, attributes: ['authorId'] }]
-    });
-
-    if (!lesson) {
-      return res.status(404).json({ message: 'Урок не найден' });
-    }
-
-    // Проверка прав (берем authorId из привязанного курса)
-    if (lesson.Course.authorId !== req.user.id && req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'У вас нет прав для изменения этого урока' });
-    }
-
-    await lesson.update({ title, content, videoUrl, order });
-    res.json(lesson);
-  } catch (error) {
-    res.status(500).json({ message: 'Ошибка при обновлении урока', error: error.message });
-  }
-};
-
-// @desc    Удалить урок
-// @route   DELETE /api/lessons/:id
-// @access  Private (только автор курса или админ)
-const deleteLesson = async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    const lesson = await Lesson.findByPk(id, {
-      include: [{ model: Course, attributes: ['authorId'] }]
-    });
-
-    if (!lesson) {
-      return res.status(404).json({ message: 'Урок не найден' });
-    }
-
-    if (lesson.Course.authorId !== req.user.id && req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'У вас нет прав для удаления этого урока' });
-    }
-
-    await lesson.destroy();
-    res.json({ message: 'Урок успешно удален' });
-  } catch (error) {
-    res.status(500).json({ message: 'Ошибка при удалении урока', error: error.message });
-  }
-};
-
-module.exports = {
-  getLessonsByCourse,
-  getLessonById,
-  createLesson,
-  updateLesson,
-  deleteLesson
-};
+const getLessonsByCourse=async(req,res)=>{const c=await courseById(req.params.courseId,req.user);res.json(await Lesson.findAll({where:{courseId:c.id},order:[['order','ASC'],['createdAt','ASC']]}));};
+const getLessonById=async(req,res)=>res.json(await lessonById(req.params.id,req.user));
+const createLesson=async(req,res)=>{const c=await courseById(req.body.courseId,req.user,true);res.status(201).json(await Lesson.create({...fields(req.body,true),courseId:c.id}));};
+const updateLesson=async(req,res)=>res.json(await (await lessonById(req.params.id,req.user,true)).update(fields(req.body)));
+const deleteLesson=async(req,res)=>{await (await lessonById(req.params.id,req.user,true)).destroy();res.json({message:'Урок удален'});};
+module.exports={getLessonsByCourse,getLessonById,createLesson,updateLesson,deleteLesson};

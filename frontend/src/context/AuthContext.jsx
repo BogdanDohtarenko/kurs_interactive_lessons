@@ -6,20 +6,21 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const savedUser = localStorage.getItem('user');
-    return savedUser ? JSON.parse(savedUser) : null;
+    try { return savedUser ? JSON.parse(savedUser) : null; } catch { return null; }
   });
   const [token, setToken] = useState(() => localStorage.getItem('token') || null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const initAuth = async () => {
-      if (token && !user) {
+      if (token) {
         try {
           const profileData = await authService.getProfile();
           setUser(profileData.user);
           localStorage.setItem('user', JSON.stringify(profileData.user));
         } catch (err) {
           console.error('Ошибка проверки сессии:', err);
+          setToken(null); setUser(null);
           localStorage.removeItem('token');
           localStorage.removeItem('user');
         }
@@ -54,6 +55,8 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
   };
+
+  useEffect(() => { window.addEventListener('edu-session-expired', logout); return () => window.removeEventListener('edu-session-expired', logout); }, []);
 
   const value = {
     user,

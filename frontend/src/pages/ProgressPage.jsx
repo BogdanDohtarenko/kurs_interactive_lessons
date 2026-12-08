@@ -1,25 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { coursesService } from '../services/api';
-import { progress } from '../utils/progress';
+import { progressService } from '../services/api';
+import { summarize } from '../utils/progress';
 
 export default function ProgressPage() {
   const { user } = useAuth();
   const [stats, setStats] = useState(null);
   const [courses, setCourses] = useState([]);
 
-  useEffect(() => {
-    setStats(progress.getStats());
-    coursesService.getAll().then(setCourses).catch(() => setCourses([]));
-  }, []);
-
+  const [error, setError] = useState('');
+  const load = async () => { try { const data = await progressService.getAll(); setStats(summarize(data.rows)); setCourses(data.courses); } catch (err) {setError(err.response?.data?.message || 'Ошибка загрузки прогресса');} };
+  useEffect(() => {load();}, [user?.id]);
+  if (error) return <p role="alert" className="text-red-600">{error}</p>;
   if (!stats) return <div className="text-center py-10 text-gray-500">Загрузка...</div>;
-
-  const resetProgress = () => {
+  const resetProgress = async () => {
     if (!confirm('Сбросить весь прогресс? Это действие нельзя отменить.')) return;
-    progress.reset();
-    setStats(progress.getStats());
+    try {await progressService.reset();await load();} catch(err){setError(err.response?.data?.message || 'Ошибка сброса');}
   };
 
   return (
@@ -76,8 +73,6 @@ export default function ProgressPage() {
             const lessonsDone = Object.values(stats.raw.lessons || {}).filter(
               (l) => l.courseId === course.id
             ).length;
-            // Можно добавить: сколько всего уроков в курсе — если API позволяет
-            // Пока покажем просто количество пройденных
             return (
               <div
                 key={course.id}
@@ -88,7 +83,7 @@ export default function ProgressPage() {
                     <h3 className="font-semibold text-gray-900">{course.title}</h3>
                     <p className="text-sm text-gray-500 mt-0.5">
                       {lessonsDone > 0
-                        ? `Пройдено уроков: ${lessonsDone}`
+                        ? `Пройдено уроков: ${lessonsDone} из ${course.totalLessons}`
                         : 'Прогресса пока нет'}
                     </p>
                   </div>
@@ -100,12 +95,12 @@ export default function ProgressPage() {
                   </Link>
                 </div>
 
-                {/* Прогресс-бар (упрощённый) */}
+                {/* Прогресс по фактическому числу уроков */}
                 <div className="mt-3 h-2 bg-gray-100 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-indigo-500 transition-all duration-500"
                     style={{
-                      width: lessonsDone > 0 ? `${Math.min(lessonsDone * 20, 100)}%` : '0%',
+                      width: lessonsDone > 0 ? `${course.totalLessons ? Math.round(lessonsDone * 100 / course.totalLessons) : 0}%` : '0%',
                     }}
                   />
                 </div>

@@ -4,7 +4,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate, useParams,
 import AdminPage from './pages/AdminPage';
 import AdminCoursePage from './pages/AdminCoursePage';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { coursesService, lessonsService, testsService, tasksService } from './services/api';
+import { coursesService, lessonsService } from './services/api';
 import { LessonPage } from './pages/LessonPage';
 import LessonEditor from './pages/LessonEditor';
 import ProgressPage from './pages/ProgressPage';
@@ -23,8 +23,8 @@ const Navbar = () => {
   return (
     <nav className="bg-white border-b border-gray-200 sticky top-0 z-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between h-16">
-          <div className="flex items-center gap-6">
+        <div className="flex flex-wrap justify-between min-h-16 py-2 gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-6">
             <Link to="/dashboard" className="text-xl font-bold text-indigo-600 flex items-center gap-2">
             <Icons.Book /> EduPlatform
             </Link>
@@ -70,6 +70,8 @@ const ProtectedRoute = () => {
   if (loading) return <div className="flex justify-center p-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div></div>;
   return isAuthenticated ? <Layout /> : <Navigate to="/login" replace />;
 };
+
+const ManageRoute = () => { const {user} = useAuth(); return ['teacher','admin'].includes(user?.role) ? <Outlet /> : <Navigate to="/dashboard" replace />; };
 
 const AuthLayout = ({ children, title, subtitle }) => (
   <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
@@ -142,15 +144,17 @@ const RegisterPage = () => (
 const DashboardPage = () => {
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError,setLoadError]=useState('');
 
   useEffect(() => {
     coursesService.getAll()
       .then(setCourses)
-      .catch(console.error)
+      .catch(err=>setLoadError(err.response?.data?.message || 'Не удалось загрузить курсы'))
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <div className="text-center py-10">Загрузка курсов...</div>;
+  if (loadError) return <p role="alert" className="text-red-600">{loadError}</p>;
 
   return (
     <div>
@@ -192,17 +196,19 @@ const CoursePage = () => {
 
   useEffect(() => {
     Promise.all([
-      coursesService.getById(id).catch(() => ({ title: 'Неизвестный курс', description: '' })),
-      lessonsService.getByCourseId(id).catch(() => [])
+      coursesService.getById(id),
+      lessonsService.getByCourseId(id)
     ])
     .then(([courseData, lessonsData]) => {
       setCourse(courseData);
       setLessons(lessonsData);
     })
+    .catch(()=>{setCourse(null);setLessons([]);})
     .finally(() => setLoading(false));
   }, [id]);
 
   if (loading) return <div className="text-center py-10">Загрузка программы...</div>;
+  if (!course) return <p role="alert">Курс не найден или нет доступа.</p>;
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -237,130 +243,6 @@ const CoursePage = () => {
   );
 };
 
-const TestViewer = ({ lessonId }) => {
-  const [test, setTest] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [selectedAnswers, setSelectedAnswers] = useState({});
-  const [result, setResult] = useState(null);
-
-  useEffect(() => {
-    testsService.getByLessonId(lessonId)
-      .then(setTest)
-      .catch(() => setTest(null))
-      .finally(() => setLoading(false));
-  }, [lessonId]);
-
-  const submitTest = () => {
-    let correct = 0;
-    test.questions.forEach((q, i) => { if (selectedAnswers[i] === q.correctAnswer) correct++; });
-    const score = Math.round((correct / test.questions.length) * 100);
-    setResult({ score, passed: score >= test.passingScore, correctCount: correct, total: test.questions.length });
-  };
-
-  if (loading) return <div className="py-8 text-center text-gray-500">Загрузка теста...</div>;
-  if (!test) return <div className="py-8 text-center bg-gray-50 rounded-xl border border-dashed border-gray-300 text-gray-500 mt-6">Для этого урока нет тестов.</div>;
-
-  return (
-    <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-gray-200 mt-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex justify-between items-center border-b border-gray-100 pb-4 mb-6">
-        <h3 className="text-xl font-bold text-gray-900">{test.title}</h3>
-        <span className="bg-indigo-50 text-indigo-700 text-xs font-semibold px-3 py-1 rounded-full border border-indigo-100">
-          Проходной балл: {test.passingScore}%
-        </span>
-      </div>
-
-      {result ? (
-        <div className={`p-6 rounded-xl text-center ${result.passed ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
-          <div className="mx-auto w-12 h-12 rounded-full flex items-center justify-center mb-4 bg-white shadow-sm">
-            {result.passed ? <span className="text-2xl">🎉</span> : <span className="text-2xl">👀</span>}
-          </div>
-          <h4 className={`text-xl font-bold mb-2 ${result.passed ? 'text-green-800' : 'text-red-800'}`}>
-            {result.passed ? 'Отличная работа! Тест пройден.' : 'Тест не пройден. Попробуйте еще раз.'}
-          </h4>
-          <p className={`mb-6 ${result.passed ? 'text-green-700' : 'text-red-700'}`}>
-            Вы набрали {result.score}% ({result.correctCount} из {result.total} правильных)
-          </p>
-          <button onClick={() => { setResult(null); setSelectedAnswers({}); }}
-            className={`px-6 py-2.5 rounded-lg font-medium text-white transition-colors shadow-sm
-            ${result.passed ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'}`}>
-            Пройти заново
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {test.questions.map((q, qIndex) => (
-            <div key={qIndex} className="bg-gray-50 p-5 rounded-xl border border-gray-100">
-              <p className="font-semibold text-gray-900 mb-4">{qIndex + 1}. {q.question}</p>
-              <div className="space-y-3">
-                {q.options.map((option, oIndex) => {
-                  const isSelected = selectedAnswers[qIndex] === oIndex;
-                  return (
-                    <label key={oIndex} className={`flex items-center space-x-3 p-3 rounded-lg cursor-pointer transition-all border ${isSelected ? 'bg-indigo-50 border-indigo-300 shadow-sm' : 'bg-white border-gray-200 hover:border-indigo-300 hover:bg-gray-50'}`}>
-                      <input type="radio" name={`question-${qIndex}`} checked={isSelected} onChange={() => setSelectedAnswers(p => ({...p, [qIndex]: oIndex}))}
-                        className="w-4 h-4 text-indigo-600 border-gray-300 focus:ring-indigo-500" />
-                      <span className={`text-sm ${isSelected ? 'font-medium text-indigo-900' : 'text-gray-700'}`}>{option}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-          <button onClick={submitTest} disabled={Object.keys(selectedAnswers).length < test.questions.length}
-            className="w-full sm:w-auto px-8 py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors disabled:opacity-50 shadow-sm">
-            Завершить тестирование
-          </button>
-        </div>
-      )}
-    </div>
-  );
-};
-
-const TaskViewer = ({ lessonId }) => {
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    tasksService.getByLessonId(lessonId)
-      .then(setTasks)
-      .catch(() => setTasks([]))
-      .finally(() => setLoading(false));
-  }, [lessonId]);
-
-  if (loading) return <div className="py-8 text-center text-gray-500">Загрузка заданий...</div>;
-  if (!tasks.length) return <div className="py-8 text-center bg-gray-50 rounded-xl border border-dashed border-gray-300 text-gray-500 mt-6">Для этого урока нет практических заданий.</div>;
-
-  return (
-    <div className="space-y-6 mt-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {tasks.map((task, idx) => (
-        <div key={task.id || idx} className="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-gray-200">
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4 mb-6">
-            <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              <span className="text-indigo-600 bg-indigo-50 w-8 h-8 rounded-lg flex items-center justify-center text-sm">{idx + 1}</span>
-              Практическое задание
-            </h3>
-            <span className="bg-amber-50 text-amber-700 text-xs font-semibold px-3 py-1 rounded-full border border-amber-200 self-start sm:self-auto">
-              Макс. балл: {task.maxScore}
-            </span>
-          </div>
-          <div className="prose prose-indigo text-gray-700 max-w-none mb-6 p-5 bg-gray-50 rounded-xl border border-gray-100 whitespace-pre-wrap">
-            {task.description}
-          </div>
-          <div className="mt-6 border-t border-gray-100 pt-6">
-            <label className="block text-sm font-semibold text-gray-800 mb-3">Ваше решение:</label>
-            <textarea rows="6" placeholder="Напишите или вставьте свой код/текст сюда..."
-              className="w-full p-4 border border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm shadow-sm transition-shadow"></textarea>
-            <div className="mt-4 flex justify-end">
-              <button className="px-6 py-2.5 bg-gray-900 text-white font-medium rounded-xl hover:bg-gray-800 transition-colors shadow-sm">
-                Отправить на проверку
-              </button>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-};
-
 export default function App() {
   return (
     <AuthProvider>
@@ -375,9 +257,11 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/course/:id" element={<CoursePage />} />
             <Route path="/lesson/:id" element={<LessonPage />} />
+            <Route element={<ManageRoute />}>
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/admin/course/:id" element={<AdminCoursePage />} />
             <Route path="/admin/lesson/:id" element={<LessonEditor />} />
+            </Route>
             <Route path="/progress" element={<ProgressPage />} />
           </Route>
           

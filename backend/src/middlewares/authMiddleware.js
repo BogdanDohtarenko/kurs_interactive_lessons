@@ -1,32 +1,17 @@
 const jwt = require('jsonwebtoken');
-
+const User = require('../models/User');
+const { uuid } = require('../services/validation');
 const protect = async (req, res, next) => {
-  const authHeader = req.headers.authorization;
-
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ message: 'Не авторизован, токен отсутствует' });
-  }
-
-  const token = authHeader.split(' ')[1];
-
+  const header = req.headers.authorization || '';
+  let decoded;
+  try { if (!header.startsWith('Bearer ')) throw Error(); decoded = jwt.verify(header.slice(7), process.env.JWT_SECRET, { algorithms: ['HS256'] }); uuid(decoded.id); }
+  catch { return res.status(401).json({ message: 'Не авторизован, неверный или истекший токен' }); }
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
-    next();
-  } catch (error) {
-    console.error('Ошибка верификации токена:', error.message);
-    return res.status(401).json({ message: 'Не авторизован, неверный или истекший токен' });
-  }
+    const user = await User.findByPk(decoded.id, { attributes: ['id','username','email','role'] });
+    if (!user) return res.status(401).json({ message: 'Пользователь не найден' });
+    req.user = user.toJSON(); next();
+  } catch (e) { next(e); }
 };
-
-// Middleware для проверки ролей (например, только для админов или учителей)
-const authorize = (...roles) => {
-  return (req, res, next) => {
-    if (!req.user || !roles.includes(req.user.role)) {
-      return res.status(403).json({ message: `Доступ запрещен для роли: ${req.user ? req.user.role : 'Неизвестно'}` });
-    }
-    next();
-  };
-};
-
-module.exports = { protect, authorize };
+const optionalAuth = (req,res,next) => req.headers.authorization ? protect(req,res,next) : next();
+const authorize = (...roles) => (req,res,next) => roles.includes(req.user?.role) ? next() : res.status(403).json({message:'Доступ запрещен'});
+module.exports = { protect, optionalAuth, authorize };

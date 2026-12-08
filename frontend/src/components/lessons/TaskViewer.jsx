@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { tasksService } from '../../services/api';
-import { progress } from '../../utils/progress';
+
 
 export const TaskViewer = ({ lessonId }) => {
   const [tasks, setTasks] = useState([]);
@@ -9,11 +9,20 @@ export const TaskViewer = ({ lessonId }) => {
   const [submitted, setSubmitted] = useState({});    // { [taskId]: true }
   const [selfScore, setSelfScore] = useState({});    // { [taskId]: 8 }
 
+  const [status, setStatus] = useState({});
+  const [busy, setBusy] = useState({});
+  const [error, setError] = useState('');
+  const save = async task => {
+    setBusy(p=>({...p,[task.id]:true}));
+    try { await tasksService.submit(task.id, answers[task.id], Number(selfScore[task.id])); setStatus(p=>({...p,[task.id]:'Самооценка сохранена'})); }
+    catch(err){setStatus(p=>({...p,[task.id]:err.response?.data?.message || 'Ошибка сохранения'}));}
+    finally {setBusy(p=>({...p,[task.id]:false}));}
+  };
   useEffect(() => {
     tasksService
       .getByLessonId(lessonId)
       .then((data) => setTasks(Array.isArray(data) ? data : []))
-      .catch(() => setTasks([]))
+      .catch(err => setError(err.response?.data?.message || 'Ошибка загрузки заданий'))
       .finally(() => setLoading(false));
   }, [lessonId]);
 
@@ -21,6 +30,7 @@ export const TaskViewer = ({ lessonId }) => {
     return <div className="py-8 text-center text-gray-500">Загрузка заданий...</div>;
   }
 
+  if (error) return <p role="alert">{error}</p>;
   if (!tasks.length) {
     return (
       <div className="py-8 text-center bg-gray-50 rounded-xl border border-dashed border-gray-300 text-gray-500 mt-6">
@@ -76,10 +86,10 @@ export const TaskViewer = ({ lessonId }) => {
                   onClick={() =>
                     setSubmitted({ ...submitted, [task.id]: true })
                   }
-                  disabled={!answers[task.id]?.trim()}
+                  disabled={!task.allowSelfCheck || !answers[task.id]?.trim()}
                   className="px-6 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm"
                 >
-                  🔍 Проверить себя
+                  {task.allowSelfCheck ? '🔍 Проверить себя' : 'Самопроверка отключена'}
                 </button>
               </div>
             ) : (
@@ -126,14 +136,7 @@ export const TaskViewer = ({ lessonId }) => {
                         min="0"
                         max={task.maxScore}
                         value={selfScore[task.id] ?? ''}
-                        onChange={(e) => {
-  const score = Number(e.target.value);
-  setSelfScore({ ...selfScore, [task.id]: score });
-
-  if (!isNaN(score)) {
-    progress.saveTaskScore(task.id, task.lessonId, task.courseId, score, task.maxScore);
-  }
-}}
+                        onChange={e => setSelfScore(p=>({...p,[task.id]:e.target.value}))}
                         className="w-24 px-3 py-1.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
                       />
                       <span className="text-sm text-gray-500">
@@ -142,6 +145,8 @@ export const TaskViewer = ({ lessonId }) => {
                     </div>
                   )}
 
+                  {task.allowSelfCheck && <button disabled={busy[task.id] || selfScore[task.id] === undefined || selfScore[task.id] === '' || !Number.isInteger(Number(selfScore[task.id])) || Number(selfScore[task.id]) < 0 || Number(selfScore[task.id]) > task.maxScore} onClick={() => save(task)} className="block px-4 py-2 bg-indigo-600 text-white rounded-lg disabled:opacity-50">Сохранить самооценку</button>}
+                  {status[task.id] && <p role="status">{status[task.id]}</p>}
                   <button
                     onClick={() =>
                       setSubmitted({ ...submitted, [task.id]: false })

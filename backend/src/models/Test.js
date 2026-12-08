@@ -26,7 +26,7 @@ const Test = sequelize.define('Test', {
 });
 
 // Связь: Один Урок имеет один Тест (или много, если нужно)
-Lesson.hasOne(Test, { foreignKey: 'lessonId', onDelete: 'CASCADE' });
+Lesson.hasOne(Test, { foreignKey: { name: 'lessonId', unique: true }, onDelete: 'CASCADE' });
 Test.belongsTo(Lesson, { foreignKey: 'lessonId' });
 
 module.exports = Test;

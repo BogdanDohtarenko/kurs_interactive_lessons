@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: eduplatform-coursework
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev --prefix frontend && VITE_API_URL=/api npm run build --prefix frontend && npm ci --omit=dev --prefix backend
+    startCommand: cd backend && ALLOW_DEMO_SEED=true DEMO_APP_URL="$RENDER_EXTERNAL_URL" node scripts/seed.js && node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.20.0
+      - key: SERVE_FRONTEND
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DEMO_PASSWORD
+        generateValue: true
+      - key: DB_NAME
+        fromDatabase:
+          name: eduplatform-coursework-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: eduplatform-coursework-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: eduplatform-coursework-db
+          property: password
+      - key: DB_HOST
+        fromDatabase:
+          name: eduplatform-coursework-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: eduplatform-coursework-db
+          property: port
+databases:
+  - name: eduplatform-coursework-db
+    plan: free
+    region: frankfurt
+    ipAllowList: []

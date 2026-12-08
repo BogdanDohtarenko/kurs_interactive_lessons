@@ -1,14 +1,12 @@
-const express = require('express');
-const router = express.Router();
-const { getCourses, createCourse, updateCourse, getCourseById, deleteCourse } = require('../controllers/courseController');
-const { protect } = require('../middlewares/authMiddleware');
-
-// Публичный маршрут
-router.get('/', getCourses);
-router.get('/:id', getCourseById);
-// Защищенные маршруты (требуют наличия токена)
-router.post('/', protect, createCourse);
-router.put('/:id', protect, updateCourse);
-router.delete('/:id', protect, deleteCourse);
-
+const router = require('express').Router();
+const {protect, optionalAuth, authorize} = require('../middlewares/authMiddleware');
+const wrap = require('../middlewares/asyncRoute');
+const c = require('../controllers/courseController');
+const manage = [protect, authorize('teacher','admin')];
+router.get('/', wrap(c.getCourses));
+router.get('/mine', ...manage, wrap(c.getMine));
+router.get('/:id', optionalAuth, wrap(c.getCourseById));
+router.post('/', ...manage, wrap(c.createCourse));
+router.put('/:id', ...manage, wrap(c.updateCourse));
+router.delete('/:id', ...manage, wrap(c.deleteCourse));
 module.exports = router;

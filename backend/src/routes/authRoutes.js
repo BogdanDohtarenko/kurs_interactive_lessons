@@ -1,10 +1,9 @@
-const express = require('express');
-const router = express.Router();
-const { registerUser, loginUser, getMe } = require('../controllers/authController');
-const { protect } = require('../middlewares/authMiddleware');
-
-router.post('/register', registerUser);
-router.post('/login', loginUser);
-router.get('/me', protect, getMe);
-
+const router = require('express').Router();
+const {protect, optionalAuth, authorize} = require('../middlewares/authMiddleware');
+const wrap = require('../middlewares/asyncRoute');
+const c = require('../controllers/authController');
+const manage = [protect, authorize('teacher','admin')];
+router.post('/register', wrap(c.registerUser));
+router.post('/login', wrap(c.loginUser));
+router.get('/me', protect, wrap(c.getMe));
 module.exports = router;

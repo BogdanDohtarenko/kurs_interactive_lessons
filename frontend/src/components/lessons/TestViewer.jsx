@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { testsService } from '../../services/api';
-import { progress } from '../../utils/progress';
+
 export const TestViewer = ({ lessonId }) => {
   const [test, setTest] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -11,9 +11,9 @@ export const TestViewer = ({ lessonId }) => {
     const fetchTest = async () => {
       try {
         const data = await testsService.getByLessonId(lessonId);
-        setTest(data);
+        setTest(data); setResult(null); setSelectedAnswers({});
       } catch (err) {
-        console.error('Тест не найден или ошибка загрузки');
+        if (err.response?.status !== 404) setError(err.response?.data?.message || 'Ошибка загрузки теста');
       } finally {
         setLoading(false);
       }
@@ -28,26 +28,17 @@ export const TestViewer = ({ lessonId }) => {
     }));
   };
 
-  const submitTest = () => {
-    let correctCount = 0;
-    test.questions.forEach((q, index) => {
-      if (selectedAnswers[index] === q.correctAnswer) {
-        correctCount++;
-      }
-    });
-    
-    const score = Math.round((correctCount / test.questions.length) * 100);
-    setResult({
-      score,
-      passed: score >= test.passingScore,
-      correctCount,
-      total: test.questions.length
-    });
-
-    progress.saveTestResult(lessonId, test.courseId, score, passed);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const submitTest = async () => {
+    setSubmitting(true);setError('');
+    try { setResult(await testsService.submit(test.id, test.questions.map((_,i)=>selectedAnswers[i]))); }
+    catch (err) { setError(err.response?.data?.message || 'Не удалось отправить тест'); }
+    finally { setSubmitting(false); }
   };
 
   if (loading) return <div className="p-4 text-gray-500">Загрузка теста...</div>;
+  if (!test && error) return <p role="alert">{error}</p>;
   if (!test) return <div className="p-4 text-gray-500">Для этого урока нет тестов.</div>;
 
   return (
@@ -55,6 +46,7 @@ export const TestViewer = ({ lessonId }) => {
       <h3 className="text-xl font-bold mb-4 text-gray-800">{test.title}</h3>
       <p className="text-sm text-gray-500 mb-6">Проходной балл: {test.passingScore}%</p>
 
+      {error && <p role="alert" className="text-red-600 mb-4">{error}</p>}
       {result ? (
         <div className={`p-4 rounded-lg mb-4 ${result.passed ? 'bg-green-50 text-green-800 border border-green-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>
           <h4 className="font-bold text-lg mb-2">
@@ -92,7 +84,7 @@ export const TestViewer = ({ lessonId }) => {
           
           <button 
             onClick={submitTest}
-            disabled={Object.keys(selectedAnswers).length < test.questions.length}
+            disabled={submitting || !test.questions.length || Object.keys(selectedAnswers).length < test.questions.length}
             className="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Завершить тест

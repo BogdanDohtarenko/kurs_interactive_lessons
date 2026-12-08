@@ -1,8 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import axios from 'axios'; 
-
 // Создаем изолированный экземпляр Axios
+import axios from 'axios';
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
   headers: {
@@ -27,10 +25,10 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response && error.response.status === 401) {
+    if (error.response && error.response.status === 401 && !['/auth/login','/auth/register'].includes(error.config?.url)) {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      // При необходимости можно сделать редирект или выбросить событие
+      window.dispatchEvent(new Event('edu-session-expired'));
     }
     return Promise.reject(error);
   }
@@ -53,13 +51,15 @@ export const authService = {
 };
 
 export const testsService = {
-  getByLessonId: async (lessonId) => (await api.get(`/tests/lesson/${lessonId}`)).data,
+  getByLessonId: async (lessonId, edit = false) => (await api.get(`/tests/lesson/${lessonId}`, { params: {edit} })).data,
+  submit: async (id, answers) => (await api.post(`/tests/${id}/submit`, {answers})).data,
   create: async (data) => (await api.post('/tests', data)).data,
   update: async (id, data) => (await api.put(`/tests/${id}`, data)).data,
   remove: async (id) => (await api.delete(`/tests/${id}`)).data,
 };
 
 export const tasksService = {
+  submit: async (id, answer, score) => (await api.post(`/tasks/${id}/submit`, {answer, score})).data,
   getByLessonId: async (lessonId) => (await api.get(`/tasks/lesson/${lessonId}`)).data,
   create: async (data) => (await api.post('/tasks', data)).data,
   update: async (id, data) => (await api.put(`/tasks/${id}`, data)).data,
@@ -67,6 +67,7 @@ export const tasksService = {
 };
 
 export const coursesService = {
+  getMine: async () => (await api.get('/courses/mine')).data,
   getAll: async () => (await api.get('/courses')).data,
   getById: async (id) => (await api.get(`/courses/${id}`)).data,
   create: async (data) => (await api.post('/courses', data)).data,
@@ -82,4 +83,10 @@ export const lessonsService = {
   remove: async (id) => (await api.delete(`/lessons/${id}`)).data,
 };
 
+export const progressService = {
+  complete: async id => (await api.post(`/progress/${id}`, {isCompleted:true})).data,
+  getAll: async () => (await api.get('/progress')).data,
+  getByCourse: async id => (await api.get(`/progress/course/${id}`)).data,
+  reset: async () => (await api.delete('/progress')).data,
+};
 export default api;

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { lessonsService, testsService, tasksService } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { coursesService, lessonsService, testsService, tasksService } from '../services/api';
 
 /* ───────────────────────── Утилита: определяем картинку ───────────────────────── */
 const isImageUrl = (url) => {
@@ -54,13 +55,16 @@ function UrlPreview({ url }) {
 /* ═══════════════════════════════════════════════════════════════════════════ */
 export default function LessonEditor() {
   const { id } = useParams();
+  const {user}=useAuth();
   const [lesson, setLesson] = useState(null);
+  const [loadError, setLoadError] = useState(false);
   const [activeTab, setActiveTab] = useState('test');
 
   useEffect(() => {
-    lessonsService.getById(id).then(setLesson).catch(() => setLesson(null));
-  }, [id]);
+    lessonsService.getById(id).then(async l=>{const c=await coursesService.getById(l.courseId);if(user?.role!=='admin' && c.authorId!==user?.id) throw Error('Нет доступа');setLesson(l);}).catch(() => {setLesson(null);setLoadError(true);});
+  }, [id,user?.id]);
 
+  if (loadError) return <p role="alert">Урок не найден или нет доступа.</p>;
   if (!lesson) return <div className="p-10 text-center">Загрузка урока...</div>;
 
   return (
@@ -111,7 +115,7 @@ function TestEditor({ lessonId }) {
   const load = () => {
     setLoading(true);
     testsService
-      .getByLessonId(lessonId)
+      .getByLessonId(lessonId, true)
       .then((data) => setTest(data))
       .catch(() => setTest(null))
       .finally(() => setLoading(false));
@@ -154,8 +158,7 @@ function TestEditor({ lessonId }) {
 
   const handleDelete = async () => {
     if (!confirm('Удалить тест?')) return;
-    await testsService.remove(test.id);
-    setTest(null);
+    try { await testsService.remove(test.id); setTest(null); } catch(err) {setError(err.response?.data?.message || 'Ошибка удаления теста');}
   };
 
   if (loading) return <div className="py-8 text-center text-gray-500">Загрузка...</div>;
@@ -396,8 +399,7 @@ function TaskEditor({ lessonId }) {
 
   const handleDelete = async (taskId) => {
     if (!confirm('Удалить задание?')) return;
-    await tasksService.remove(taskId);
-    setTasks(tasks.filter((t) => t.id !== taskId));
+    try {await tasksService.remove(taskId);setTasks(tasks.filter(t=>t.id!==taskId));} catch(err){setError(err.response?.data?.message || 'Ошибка удаления задания');}
   };
 
   if (loading) return <div className="py-8 text-center text-gray-500">Загрузка...</div>;
@@ -577,7 +579,7 @@ function ContentEditor({ lesson, onSaved }) {
     try {
       const updated = await lessonsService.update(lesson.id, form);
       onSaved(updated);
-    } finally {
+    } catch (err) { alert(err.response?.data?.message || 'Ошибка сохранения'); } finally {
       setSaving(false);
     }
   };
