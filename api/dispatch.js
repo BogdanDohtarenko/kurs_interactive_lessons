@@ -5,7 +5,9 @@ module.exports = (req, res) => {
   const route = url.searchParams.get('__edu_path');
   if (route !== null) {
     url.searchParams.delete('__edu_path');
-    req.url = '/api/' + route.split('/').map(encodeURIComponent).join('/') + url.search;
+    const apiPath = route.trim();
+    if (url.searchParams.get('path') === apiPath) url.searchParams.delete('path');
+    req.url = '/api/' + apiPath.split('/').map(encodeURIComponent).join('/') + url.search;
   }
   return app(req, res);
 };
